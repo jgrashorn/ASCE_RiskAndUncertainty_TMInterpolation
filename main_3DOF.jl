@@ -4,6 +4,7 @@ using CairoMakie
 using LaTeXStrings
 using Random
 using DataFrames
+using CSV
 
 include("src/interpolate_map.jl")
 include("src/dyn_model.jl")
@@ -25,7 +26,6 @@ k_symb = [:k1, :k2, :k3]
 m = [10.0, 20.0, 30.0]
 
 COV_data = 0.01
-# σ_data = 0.0
 
 p_aleatory = [
         Parameter(m[1], :m1),
@@ -63,33 +63,39 @@ for k_ in k_values
     push!(data, df_)
 end
 
-@time tms = map_interpolation_1d(k_values, data; order = 3)
+start = time()
+tms = map_interpolation_1d(k_values, data; order = 3)
+setup_time = time() - start
 
 k_new = range(500.0, 2000.0, 100)
 
 n_theta = 200
 
-@time tmi = [interpolate_map(tms, k_) for k_ in k_new]
-@time lkl, theta_vec = condition_on_y(tms, meas[1, :]; n_theta=n_theta)
+start = time()
+tmi = [interpolate_map(tms, k_) for k_ in k_new]
+interpolation_time = time() - start
+start = time()
+lkl, theta_vec = condition_on_y(tms, meas[1, :]; n_theta=n_theta)
+inference_time_single = time() - start
 
 lkl_vec = zeros(Float64, size(meas,1), n_theta)
 post_vec = zeros(Float64, size(meas,1), n_theta)
 
 theta_post = nothing
 
-@time begin
-    for i in axes(meas,1)
-        global theta_post
-        meas_ = meas[i,:]
+start = time()
+for i in axes(meas,1)
+    global theta_post
+    meas_ = meas[i,:]
 
-        lkl_vec[i,:], theta_post = condition_on_y(tms, meas_; n_theta=n_theta)
-        if i==1
-            post_vec[i,:] = log.(lkl_vec[i,:]./ (sum(lkl_vec[i,:]) .* (theta_post[2]-theta_post[1])))
-        else
-            post_vec[i,:] = log.(lkl_vec[i,:] .* exp.(post_vec[i-1,:]) .* 1/(sum(lkl_vec[i,:] .* exp.(post_vec[i-1,:])) .* (theta_post[2]-theta_post[1])))
-        end
+    lkl_vec[i,:], theta_post = condition_on_y(tms, meas_; n_theta=n_theta)
+    if i==1
+        post_vec[i,:] = log.(lkl_vec[i,:]./ (sum(lkl_vec[i,:]) .* (theta_post[2]-theta_post[1])))
+    else
+        post_vec[i,:] = log.(lkl_vec[i,:] .* exp.(post_vec[i-1,:]) .* 1/(sum(lkl_vec[i,:] .* exp.(post_vec[i-1,:])) .* (theta_post[2]-theta_post[1])))
     end
 end
+inference_time_multi = time() - start
 
 ## TMCMC
 
@@ -98,9 +104,7 @@ prior = RandomVariable(Uniform(500.0,2000.0), k_symb[k_idx])
 function gauss_loglikelihood(s, data::Matrix{Float64})
     μ, Σ = mean(s, dims=1), cov(s, dims=1)
     d = size(s, 2)
-    log_norm = -0.5 * d * log(2π) - 0.5 * logdet(Σ)
     logK = sum([logpdf(MvNormal(vec(μ), Σ), data[i,:]) for i in axes(data,1)])
-    # return log_norm + logsumexp(logK) - log(size(s, 1))
     return logK
 end
 
@@ -109,7 +113,6 @@ function gauss_loglikelihood(s, data::Vector{Float64})
     d = size(s, 2)
     log_norm = -0.5 * d * log(2π) - 0.5 * logdet(Σ)
     logK = logpdf(MvNormal(vec(μ), Σ), data)
-    # return log_norm + logsumexp(logK) - log(size(s, 1))
     return logK
 end
 
@@ -122,15 +125,20 @@ loglikelihood = (df, data) -> begin
         s = hybrid_model(df[i, k_symb[k_idx]])
         mb = s isa AbstractVector ? reshape(s, :, 1) : s
         lkl[i] = gauss_loglikelihood(s, data)
-        # lkl[i] = gmm_loglikelihood(s, data)
     end
 
     return lkl
 end
 
 tmcmc = TransitionalMarkovChainMonteCarlo([prior], 1000, 0)
+start = time()
 tmcmc_samples_full, S = bayesianupdating(df -> loglikelihood(df, meas), tmcmc)
+full_time = time() - start
+start = time()
 tmcmc_samples_single, S = bayesianupdating(df -> loglikelihood(df, meas[1,:]), tmcmc)
+single_time = time() - start
+
+CSV.write("runtimes.csv", DataFrame(single_time=single_time, full_time=full_time, setup_time=setup_time, interpolation_time=interpolation_time, inference_time_single=inference_time_single, inference_time_multi=inference_time_multi))
 
 ## "analytical" likelihood
 df_theta = DataFrame(k_symb[k_idx] => theta_vec)
@@ -275,21 +283,3 @@ fig = plot_output_paths(tms,
             )
 save("3DOF_example/BMU_3DOF_output_path.pdf", fig)
 display(fig)
-## animation!
-# n_frames = 100
-# theta_plot = range(800.0, 1500.0, n_frames)
-# figs = Array{Figure,1}(undef, n_frames)
-
-# @Threads.threads for i in 1:n_frames
-#     figs[i] = plot_output_marginals(tms, theta_plot[i]; bounds=[(0.12, 0.16), (0.5, 0.59), (0.65, 0.85)])
-# end
-
-# fig = figs[1]
-
-# for (i, fig) in enumerate(figs)
-#     save("3DOF_example/gif/frame_$(lpad(i, 4, '0')).png", fig)
-# end
-
-# record(fig, "evolution.gif", 1:length(figs); framerate=15) do t
-#     fig = figs[t]
-# end

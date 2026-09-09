@@ -3,6 +3,8 @@ using TransportMaps
 using CairoMakie
 using LaTeXStrings
 using Random
+using CSV
+
 include("src/interpolate_map.jl")
 
 const FONT_SIZE = 20
@@ -216,16 +218,6 @@ with_theme(theme_latexfonts()) do
         lbl = Label(gl[1, 1], subplot_labels[i], padding = (2, 2, 2, 2),fontsize=FONT_SIZE*1.2, valign=:center, halign=:center)
 
     end
-
-    # for i in 1:2
-    #     Colorbar(
-    #         f[2, i];
-    #         colormap = colormap,
-    #         limits = density_ranges[i],
-    #         label = L"\pi_{E \mid y_{1:n_y}}",
-    #         vertical = false
-    #     )
-    # end
 
     display(f)
     save("beam_example/BMU_beam_pdfs.png", f)
