@@ -95,6 +95,15 @@ end
 
 prior = RandomVariable(Uniform(500.0,2000.0), k_symb[k_idx])
 
+function gauss_loglikelihood(s, data::Matrix{Float64})
+    μ, Σ = mean(s, dims=1), cov(s, dims=1)
+    d = size(s, 2)
+    log_norm = -0.5 * d * log(2π) - 0.5 * logdet(Σ)
+    logK = sum([logpdf(MvNormal(vec(μ), Σ), data[i,:]) for i in axes(data,1)])
+    # return log_norm + logsumexp(logK) - log(size(s, 1))
+    return logK
+end
+
 function gauss_loglikelihood(s, data::Vector{Float64})
     μ, Σ = mean(s, dims=1), cov(s, dims=1)
     d = size(s, 2)
@@ -109,13 +118,11 @@ loglikelihood = (df, data) -> begin
     n = size(df, 1)
     lkl = zeros(n)
 
-    @time begin
-        for i in 1:n
-            s = hybrid_model(df[i, k_symb[k_idx]])
-            mb = s isa AbstractVector ? reshape(s, :, 1) : s
-            lkl[i] = gauss_loglikelihood(s, data)
-            # lkl[i] = gmm_loglikelihood(s, data)
-        end
+    for i in 1:n
+        s = hybrid_model(df[i, k_symb[k_idx]])
+        mb = s isa AbstractVector ? reshape(s, :, 1) : s
+        lkl[i] = gauss_loglikelihood(s, data)
+        # lkl[i] = gmm_loglikelihood(s, data)
     end
 
     return lkl
@@ -171,7 +178,7 @@ end
 ## Plotting of posterior distribution of k, single data point
 with_theme(theme_latexfonts()) do
     f = Figure(size=(DEF_WIDTH, DEF_HEIGHT))
-    ax = Axis(f[1, 1], xlabel = L"\mu_{k_%$(k_idx)}", ylabel = L"\pi_{\mu_{k_%$(k_idx)} \mid Y}", xlabelsize=FONT_SIZE, ylabelsize=FONT_SIZE, xticklabelsize=FONT_SIZE, yticklabelsize=FONT_SIZE)
+    ax = Axis(f[1, 1], xlabel = L"\mu_{k_%$(k_idx)}\ \left[\frac{\mathrm{N}}{\mathrm{m}}\right]", ylabel = L"\pi_{\mu_{k_%$(k_idx)} \mid Y}", xlabelsize=FONT_SIZE, ylabelsize=FONT_SIZE, xticklabelsize=FONT_SIZE, yticklabelsize=FONT_SIZE)
     ll1 = lines!(f[1, 1], theta_vec, lkl ./ (sum(lkl.* (theta_vec[2] .- theta_vec[1]))), color=:blue, linewidth=2)
     # lla = lines!(f[1, 1], theta_vec, exp.(analytical_logl) ./ (sum(exp.(analytical_logl) .* (theta_vec[2] .- theta_vec[1]))), color=:green, linewidth=2)
     hi1 = hist!(f[1, 1], tmcmc_samples_single[!,k_symb[k_idx]], bins=30, color=:blue, alpha=0.5, normalization=:pdf)
@@ -182,32 +189,77 @@ with_theme(theme_latexfonts()) do
     hi2 = hist!(ax, tmcmc_samples_full[!,k_symb[k_idx]], bins=30, color=:green, alpha=0.5, normalization=:pdf)
     vl = vlines!(ax, [k[k_idx]], color=:red, linestyle=:dash, label=L"\mu_{k_%$(k_idx)}^{\mathrm{true}}", linewidth=3)
     axislegend(ax, [ll1, ll2, hi1, hi2, vl], [L"TM, $n_y = 1$", L"TM, $n_y = %$(n_data)$", L"TMCMC, $n_y = 1$", L"TMCMC, $n_y = %$(n_data)$", L"\mu_{k_%$(k_idx)}^{\mathrm{true}}"], labelsize=FONT_SIZE)
-    save("3DOF_results/BMU_3DOF_posterior_full.pdf", f)
+    save("3DOF_example/BMU_3DOF_posterior_full.pdf", f)
 end
 # display(f)
 
 ## Output plotting
 with_theme(theme_latexfonts()) do
     f = Figure(size=(DEF_WIDTH, DEF_HEIGHT))
-    ax = Axis(f[1, 1], xlabel = L"\mu_{k_%$(k_idx)}", ylabel = L"f_1(\mu_{k_%$(k_idx)})", xlabelsize=FONT_SIZE, ylabelsize=FONT_SIZE, xticklabelsize=FONT_SIZE, yticklabelsize=FONT_SIZE)
+    ax = Axis(f[1, 1], xlabel = L"\mu_{k_%$(k_idx)}\ \left[\frac{\mathrm{N}}{\mathrm{m}}\right]", ylabel = L"f_1(\mu_{k_%$(k_idx)}) \frac{\mathrm{N}}{\mathrm{m}}", xlabelsize=FONT_SIZE, ylabelsize=FONT_SIZE, xticklabelsize=FONT_SIZE, yticklabelsize=FONT_SIZE)
     plot!(f[1, 1], meas[:, 1], meas[:, 2], meas[:, 3], color=:blue, alpha=0.5, label="Measurements")
     display(f)
 end
 ## Sequential updating
 with_theme(theme_latexfonts()) do
     f = Figure(size=(DEF_WIDTH, DEF_HEIGHT))
-    ax = Axis(f[1, 1], xlabel = L"n_y", ylabel = L"\pi_{\mu_{k_%$(k_idx)} \mid y}", xlabelsize=FONT_SIZE, ylabelsize=FONT_SIZE, xticklabelsize=FONT_SIZE, yticklabelsize=FONT_SIZE)
+    ax = Axis(f[1, 1], xlabel = L"n_y", ylabel = L"\mu_{k_%$(k_idx)}\ \left[\frac{\mathrm{N}}{\mathrm{m}}\right]", xlabelsize=FONT_SIZE, ylabelsize=FONT_SIZE, xticklabelsize=FONT_SIZE, yticklabelsize=FONT_SIZE)
     contourf!(f[1, 1], 1:size(meas,1), theta_post, exp.(post_vec), colormap=Reverse(:RdBu_4), levels=20)
     lines!(f[1, 1], 1:size(meas,1), fill(k[k_idx], size(meas,1)), color=:red, linestyle=:dash, label=L"\mathrm{True}\ \mu_{k_%$(k_idx)}", linewidth=3)
     axislegend(ax, labelsize=FONT_SIZE)
-    save("3DOF_results/BMU_3DOF_surface_multi_y_$(k[k_idx]).pdf", f)
+    save("3DOF_example/BMU_3DOF_surface_multi_y_$(k[k_idx]).pdf", f)
 
     f = Figure(size=(DEF_WIDTH, DEF_HEIGHT))
     ax = Axis(f[1, 1], xlabel = L"n_y", ylabel = L"\log \pi_{\mu_{k_%$(k_idx)} \mid y}(\mu_{k_%$(k_idx)} \mid \hat{y})", xlabelsize=FONT_SIZE, ylabelsize=FONT_SIZE, xticklabelsize=FONT_SIZE, yticklabelsize=FONT_SIZE)
     contourf!(f[1, 1], 1:size(meas,1), theta_post, post_vec, colormap=Reverse(:RdBu_4), levels=20)
     lines!(f[1, 1], 1:size(meas,1), fill(k[k_idx], size(meas,1)), color=:red, linestyle=:dash, label=L"\mathrm{True}\ \mu_{k_%$(k_idx)}", linewidth=3)
     axislegend(ax, labelsize=FONT_SIZE)
-    # save("3DOF_results/BMU_3DOF_surface_multi_logy_$(k[k_idx]).pdf", f)
+    # save("3DOF_example/BMU_3DOF_surface_multi_logy_$(k[k_idx]).pdf", f)
+end
+
+with_theme(theme_latexfonts()) do 
+    density_ranges = extrema(exp.(post_vec))
+
+    f = Figure(size = (DEF_WIDTH, DEF_HEIGHT))
+    scale_factor = 70.0
+    n_max = n_data
+    colormap = cgrad(:RdYlBu_10, n_max, rev = true)
+
+    ax = Axis(f[1, 1], xlabel = L"n_y", ylabel = L"\mu_{k_%$(k_idx)}\ \left[\frac{\mathrm{N}}{\mathrm{m}}\right]", xlabelsize = FONT_SIZE, ylabelsize = FONT_SIZE, xticklabelsize = FONT_SIZE, yticklabelsize = FONT_SIZE)
+
+    for n in 1:n_max
+        density = exp.(post_vec[n, :])
+        baseline = Point2f.(n, theta_post)
+        curve = Point2f.(n .+ density .* scale_factor, theta_post)
+
+        ridge = band!(
+            ax, baseline, curve;
+            color = density,
+            colormap = colormap,
+            colorrange = density_ranges,
+            alpha = 0.75
+        )
+        lines!(
+            ax, n .+ density .* scale_factor, theta_post;
+            color = density,
+            colormap = colormap,
+            colorrange = density_ranges,
+            linewidth = 1
+        )
+    end
+
+    hlines!(
+        ax, k[k_idx];
+        color = :gray,
+        linestyle = :dash,
+        label = L"\mathrm{True}\ \mu_{k_%$(k_idx)}",
+        linewidth = 2
+    )
+    ylims!(ax, extrema(theta_post)...)
+
+    display(f)
+    save("3DOF_example/BMU_3DOF_pdfs.png", f)
+    
 end
 
 ## output paths
@@ -221,7 +273,7 @@ fig = plot_output_paths(tms,
                 # data=meas[1, :],
                 k_idx=k_idx
             )
-save("3DOF_results/BMU_3DOF_output_path.pdf", fig)
+save("3DOF_example/BMU_3DOF_output_path.pdf", fig)
 display(fig)
 ## animation!
 # n_frames = 100
@@ -235,7 +287,7 @@ display(fig)
 # fig = figs[1]
 
 # for (i, fig) in enumerate(figs)
-#     save("3DOF_results/gif/frame_$(lpad(i, 4, '0')).png", fig)
+#     save("3DOF_example/gif/frame_$(lpad(i, 4, '0')).png", fig)
 # end
 
 # record(fig, "evolution.gif", 1:length(figs); framerate=15) do t

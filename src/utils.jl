@@ -18,7 +18,7 @@ function calculate_marginals(tmi, param_value; discr::Int=100, bounds::Union{Not
             ]
     end
 
-    f_ = map(t -> pullback(tm, collect(t)), Iterators.product(plot_x...))
+    f_ = map(t -> TransportMaps.pullback(tm, collect(t)), Iterators.product(plot_x...))
 
     p = Array{AbstractArray{Float64}}(undef,ndim,ndim)
 
