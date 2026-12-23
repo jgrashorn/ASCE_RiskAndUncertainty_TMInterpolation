@@ -53,13 +53,13 @@ Instead of computing a new transport map for every parameter value during MCMC o
 The main interpolation routine is defined in `src/interpolate_map.jl`:
 
 ```julia
-map_interpolation_1d(param_values, map_data; order=3)
+map_interpolation_1d(param_values::Vector{Float64}, out_samples::Vector{<:AbstractVecOrMat{Float64}}; order::Int = 4)
 ```
 
 **Arguments:**
 - `param_values` — Vector of parameter values at which transport maps were computed
 - `map_data` — Vector of sample matrices (one per parameter value)
-- `order` — BSpline interpolation order (default: 3, i.e., cubic)
+- `order` — map order (see transportmaps.de for documentation)
 
 **Returns:** A `map_interpolation_1d` object that can be used to:
 - `interpolate_map(tmi, param_value)` — retrieve an interpolated transport map
