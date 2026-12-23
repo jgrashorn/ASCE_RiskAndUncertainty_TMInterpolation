@@ -138,7 +138,7 @@ start = time()
 tmcmc_samples_single, S = bayesianupdating(df -> loglikelihood(df, meas[1,:]), tmcmc)
 single_time = time() - start
 
-CSV.write("runtimes.csv", DataFrame(single_time=single_time, full_time=full_time, setup_time=setup_time, interpolation_time=interpolation_time, inference_time_single=inference_time_single, inference_time_multi=inference_time_multi))
+CSV.write("runtimes_3DOF.csv", DataFrame(single_time=single_time, full_time=full_time, setup_time=setup_time, interpolation_time=interpolation_time, inference_time_single=inference_time_single, inference_time_multi=inference_time_multi))
 
 ## "analytical" likelihood
 df_theta = DataFrame(k_symb[k_idx] => theta_vec)
